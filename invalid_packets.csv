@@ -1,0 +1,4 @@
+timestamp,src,dst,protocol,size
+1.0,192.168.1.1,192.168.1.2,TCP,500
+INVALID_ROW
+2.0,192.168.1.3,192.168.1.4,UDP,300
