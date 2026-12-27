@@ -6,6 +6,8 @@
 #include <stddef.h>
 #include "csv_reader.h"
 #include "file_circulaire/circular_queue.h"
+#include "anomaly_detection.h"
+#define REPLAY_MAX_ALERTS 4
 
 typedef struct {
     size_t capacity;
@@ -38,6 +40,11 @@ typedef struct {
     bool paused;
     bool eof;
     bool initialized;
+
+    AnomalyDetector anomaly;
+    AnomalyAlert alerts[REPLAY_MAX_ALERTS];
+    size_t alert_count;
+    uint64_t total_alerts;
 
 } ReplayEngine;
 

@@ -10,7 +10,8 @@ static void remove_accounting(CircularQueue *q, const Packet *p) {
 }
 
 bool cq_init(CircularQueue *q, size_t capacity, OverflowPolicy policy) {
-    if (!q || capacity == 0) return false;
+    if (!q || capacity == 0 ||
+        (policy != OVERFLOW_REJECT && policy != OVERFLOW_OVERWRITE)) return false;
     memset(q, 0, sizeof *q);
     q->data = calloc(capacity, sizeof(Packet));
     if (!q->data) return false;
@@ -33,8 +34,8 @@ void cq_clear(CircularQueue *q) {
     q->overwritten = q->rejected = 0;
 }
 
-bool cq_is_empty(const CircularQueue *q) { return q->count == 0; }
-bool cq_is_full(const CircularQueue *q)  { return q->count == q->capacity; }
+bool cq_is_empty(const CircularQueue *q) { return !q || q->count == 0; }
+bool cq_is_full(const CircularQueue *q)  { return q && q->count == q->capacity; }
 
 CQStatus cq_enqueue(CircularQueue *q, const Packet *p) {
     if (!q || !q->data || !p || !valid_protocol(p->protocol)) return CQ_ERROR;
@@ -84,7 +85,9 @@ size_t cq_snapshot(const CircularQueue *q, Packet *out, size_t max) {
 }
 
 void cq_stats(const CircularQueue *q, CQStats *s) {
+    if (!s) return;
     memset(s, 0, sizeof *s);
+    if (!q) return;
     s->count = q->count;
     s->capacity = q->capacity;
     s->occupancy = q->capacity ? (double)q->count / (double)q->capacity : 0.0;

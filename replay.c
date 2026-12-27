@@ -30,6 +30,9 @@ bool replay_init(ReplayEngine *engine, const ReplayConfig *config)
     engine->eof = false;
     engine->initialized = true;
 
+    AnomalyConfig limits = {100.0, 100000.0, 20};
+    anomaly_init(&engine->anomaly, &limits);
+
     return true;
 }
 
@@ -61,6 +64,9 @@ bool replay_open_csv(ReplayEngine *engine, const char *filename)
 
     memset(&engine->counters, 0, sizeof(engine->counters));
     cq_clear(&engine->queue);
+    anomaly_reset(&engine->anomaly);
+    engine->alert_count = 0;
+    engine->total_alerts = 0;
 
     return true;
 }
@@ -183,7 +189,22 @@ bool replay_update(ReplayEngine *engine, double elapsed_seconds)
     engine->removal_accumulator +=
         engine->config.removal_rate * elapsed_seconds;
 
-    while (engine->arrival_accumulator >= 1.0 && !engine->eof) {
+    /* on traite à chaque fois l'événement le plus en retard */
+    for (;;) {
+        bool can_arrive = engine->arrival_accumulator >= 1.0 && !engine->eof;
+        bool can_remove = engine->removal_accumulator >= 1.0;
+
+        if (!can_arrive && !can_remove)
+            break;
+
+        if (!can_arrive ||
+            (can_remove && engine->arrival_accumulator * engine->config.removal_rate <
+                           engine->removal_accumulator * engine->config.arrival_rate)) {
+            engine->removal_accumulator -= 1.0;
+            if (cq_dequeue(&engine->queue, NULL))
+                engine->counters.removed++;
+            continue;
+        }
 
         Packet packet;
         CSVReadStatus status =
@@ -194,7 +215,7 @@ bool replay_update(ReplayEngine *engine, double elapsed_seconds)
         if (status == CSV_READ_EOF) {
             engine->eof = true;
             engine->arrival_accumulator = 0.0;
-            break;
+            continue;
         }
 
         if (status == CSV_READ_INVALID) {
@@ -206,6 +227,7 @@ bool replay_update(ReplayEngine *engine, double elapsed_seconds)
             return false;
 
         engine->counters.received++;
+        anomaly_process_packet(&engine->anomaly, &packet);
 
         CQStatus result = cq_enqueue(&engine->queue, &packet);
 
@@ -226,13 +248,11 @@ bool replay_update(ReplayEngine *engine, double elapsed_seconds)
         }
     }
 
-    while (engine->removal_accumulator >= 1.0) {
-
-        engine->removal_accumulator -= 1.0;
-
-        if (cq_dequeue(&engine->queue, NULL)) {
-            engine->counters.removed++;
-        }
+    int found = anomaly_tick(&engine->anomaly, elapsed_seconds,
+                             engine->alerts, REPLAY_MAX_ALERTS);
+    if (found >= 0) {
+        engine->alert_count = (size_t)found;
+        engine->total_alerts += (uint64_t)found;
     }
 
     return true;

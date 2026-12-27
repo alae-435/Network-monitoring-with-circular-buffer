@@ -16,3 +16,9 @@ test_exports
 *.so
 *.dll
 evaluation/*.csv
+test_sort
+test_extra
+test_bad.csv
+configuration.csv
+statistics.csv
+queue_snapshot.csv
