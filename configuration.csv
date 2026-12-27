@@ -1,0 +1,5 @@
+parameter,value
+capacity,1000
+overflow_policy,OVERWRITE
+arrival_rate,1000.00
+removal_rate,200.00

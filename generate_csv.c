@@ -3,7 +3,6 @@
 #include <time.h>
 #include <stdint.h>
 #define CQ_IP_LEN 16
-
 int main(void)
 {   
     srand((unsigned)time(NULL));
