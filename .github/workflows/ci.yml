@@ -5,9 +5,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unit tests
-        run: make test
-        working-directory: file_circulaire
-      - name: Tests with ASan and UBSan
+      - name: All tests
+        run: make test && make all
+      - name: Queue tests with ASan and UBSan
         run: make sanitize
         working-directory: file_circulaire

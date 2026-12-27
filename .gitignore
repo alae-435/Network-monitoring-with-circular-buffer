@@ -1,4 +1,5 @@
 # Compiled executables
+# build
 *.exe
 *.o
 
@@ -7,3 +8,11 @@ packets_*.csv
 
 # Temporary test files
 test_asan
+app
+generate
+eval_bin
+test_replay
+test_exports
+*.so
+*.dll
+evaluation/*.csv

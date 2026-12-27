@@ -20,6 +20,9 @@ typedef struct {
     uint64_t removed;
     uint64_t dropped;
     uint64_t parse_errors;
+    uint64_t rejected;
+    uint64_t overwritten;
+    uint64_t resized;   /* retires lors d'un changement de capacite */
 } ReplayCounters;
 
 typedef struct {

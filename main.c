@@ -166,7 +166,7 @@ int main(void)
     printf("\n--- Queue Statistics ---\n");
     printf("Queue count:    %zu\n", stats.count);
     printf("Queue capacity: %zu\n", stats.capacity);
-    printf("Occupancy:      %.2f%%\n", stats.occupancy);
+    printf("Occupancy:      %.2f%%\n", stats.occupancy * 100.0);
 
     printf("Bytes retained: %llu\n",
            (unsigned long long)stats.bytes_retained);

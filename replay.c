@@ -60,6 +60,7 @@ bool replay_open_csv(ReplayEngine *engine, const char *filename)
     engine->removal_accumulator = 0.0;
 
     memset(&engine->counters, 0, sizeof(engine->counters));
+    cq_clear(&engine->queue);
 
     return true;
 }
@@ -145,6 +146,8 @@ bool replay_set_capacity(ReplayEngine *engine, size_t new_capacity)
         }
     }
 
+    new_queue.overwritten = engine->queue.overwritten;
+    new_queue.rejected = engine->queue.rejected;
     cq_destroy(&engine->queue);
 engine->queue = new_queue;
 
@@ -152,6 +155,7 @@ engine->config.capacity = new_capacity;
 
 if (current_count > new_capacity) {
     engine->counters.dropped += current_count - new_capacity;
+    engine->counters.resized += current_count - new_capacity;
 }
 
 free(packets);
@@ -211,8 +215,10 @@ bool replay_update(ReplayEngine *engine, double elapsed_seconds)
         else if (result == CQ_OVERWROTE) {
             engine->counters.accepted++;
             engine->counters.dropped++;
+            engine->counters.overwritten++;
         }
         else if (result == CQ_REJECTED) {
+            engine->counters.rejected++;
             engine->counters.dropped++;
         }
         else {
