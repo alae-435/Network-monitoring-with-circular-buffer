@@ -34,6 +34,12 @@ typedef struct {
     uint64_t total_bytes;
 
     bool initialized;
+
+    /* fenêtre d'une seconde de replay */
+    double window_time;
+    uint64_t window_packets, window_bytes;
+    struct { char ip[CQ_IP_LEN]; size_t count; } sources[AD_MAX_SOURCE_IPS];
+    size_t source_count;
 } AnomalyDetector;
 
 bool anomaly_init(
@@ -48,4 +54,9 @@ bool anomaly_process_packet(
     AnomalyDetector *detector,
     const Packet *packet
 );
+/* A appeler avec le temps écoulé. Retourne -1 tant que la fenêtre d'1 s n'est pas
+ * finie, sinon le nombre d'alertes écrites (au plus max). Les IP au-delà de
+ * AD_MAX_SOURCE_IPS dans une fenêtre ne sont pas suivies. */
+int anomaly_tick(AnomalyDetector *detector, double elapsed,
+                 AnomalyAlert *alerts, size_t max);
 #endif

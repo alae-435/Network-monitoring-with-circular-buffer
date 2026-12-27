@@ -31,6 +31,7 @@ lib.db_state.argtypes = [C.POINTER(C.c_double)]
 lib.db_packet.argtypes = [C.c_int, C.c_char_p, C.c_int]
 lib.db_packet.restype = C.c_int
 lib.db_save.restype = C.c_int
+ALGOS = ["Bubble Sort", "Insertion Sort", "Merge Sort"]
 
 PROTOS = ["TCP", "UDP", "ICMP", "OTHER"]
 COLS = ["Horodatage", "Source", "Destination", "Protocole", "Taille"]
@@ -140,6 +141,8 @@ def start():
         state.pop(key, None)
     state["points"].clear()
     state["loss"].clear()
+    state.pop("rates", None)
+    state.pop("alerts", None)
     state["v"] = [0.0] * 18
     pause_button.configure(text="Pause")
     table.delete(*table.get_children())
@@ -247,6 +250,8 @@ traffic = label(main, "In 0 pkt/s   Out 0 pkt/s   Peak usage 0%", "Sub")
 traffic.pack(anchor="w", pady=4)
 slot_card = card(main)
 slot_card.pack(fill="x", pady=(0, 10))
+rates_canvas = tk.Canvas(slot_card, height=70, highlightthickness=0)
+rates_canvas.pack(side="bottom", fill="x")
 slot_title = label(slot_card, "Buffer slots", "Bold")
 slot_title.pack(anchor="w")
 slots = tk.Canvas(slot_card, height=78, highlightthickness=0)
@@ -304,6 +309,23 @@ ttk.Entry(bar, textvariable=search, width=30).pack(side="left")
 only = ttk.Combobox(bar, values=["ALL"] + PROTOS, width=9, state="readonly")
 only.current(0)
 only.pack(side="left", padx=8)
+sortbar = ttk.Frame(packets, style="Card.TFrame")
+sortbar.pack(fill="x", pady=(0, 6))
+label(sortbar, "Sort algorithm", "Muted").pack(side="left", padx=(0, 6))
+algo = ttk.Combobox(sortbar, values=ALGOS, width=14, state="readonly")
+algo.current(2); algo.pack(side="left")
+order = ttk.Combobox(sortbar, values=["Ascending", "Descending"], width=12, state="readonly")
+order.current(0); order.pack(side="left", padx=6)
+def compare_sorts():
+    if not state["started"]:
+        return messagebox.showerror("Sorting", "Start the replay first.")
+    key, lines = 1 if state["sort"] == "Taille" else 0, []
+    for i, name in enumerate(ALGOS):
+        out = (C.c_double * 4)()
+        if lib.db_sort(i, key, order.current(), out):
+            lines.append(f"{name}: {out[0]:.3f} ms, {out[1]:.0f} comparisons, {out[2]:.0f} moves")
+    messagebox.showinfo("Sort comparison", "\n".join(lines))
+ttk.Button(sortbar, text="Compare sorts", command=compare_sorts).pack(side="left")
 table = ttk.Treeview(packets, columns=COLS, show="headings", height=6)
 scroll = ttk.Scrollbar(packets, orient="vertical", command=table.yview)
 table.configure(yscrollcommand=scroll.set)
@@ -323,13 +345,18 @@ def refresh_table():
     if not state["started"]:
         return
     buffer, rows, index = C.create_string_buffer(256), [], 0
-    while lib.db_packet(index, buffer, 256):
+    get = lib.db_packet
+    if state["sort"] in ("Horodatage", "Taille"):
+        out = (C.c_double * 4)()
+        if lib.db_sort(algo.current(), int(state["sort"] == "Taille"), order.current(), out):
+            get = lib.db_sorted
+    while get(index, buffer, 256):
         rows.append(buffer.value.decode(errors="replace").split(","))
         index += 1
     query = search.get().strip().lower()
     rows = [r for r in rows if len(r) == len(COLS) and query in ",".join(r).lower()
             and only.get() in ("ALL", r[3].strip().upper())]
-    if state["sort"]:
+    if state["sort"] not in (None, "Horodatage", "Taille"):
         k = COLS.index(state["sort"])
         try:
             rows.sort(key=lambda r: float(r[k]))
@@ -412,6 +439,8 @@ def update_events(v):
         traffic.configure(text=f"In {(received - got) / (now - then):.0f} pkt/s   "
                                f"Out {(current[3] - out) / (now - then):.0f} pkt/s   "
                                f"Peak usage {state['peak']:.0%}")
+        state.setdefault("rates", []).append(((received - got) / (now - then), (current[3] - out) / (now - then)))
+        del state["rates"][:-60]
         state["mark"] = (now, received, current[3])
 
 def draw_history():
@@ -471,6 +500,17 @@ def draw_donut():
         donut.create_text(x + 17, y + 5, anchor="w", fill=c["text"], font=(FONT, 10),
                           text=f"{PROTOS[i]}  {count:,.0f}")
 
+def draw_rates():
+    c = THEMES[state["theme"]]
+    rates_canvas.delete("all")
+    data, w = state.get("rates", []), rates_canvas.winfo_width()
+    top = max([max(r) for r in data] + [1])
+    rates_canvas.create_text(6, 9, anchor="w", fill=c["muted"], text=f"Arrivals (cyan) / removals (pink), max {top:.0f} pkt/s")
+    for i, color in enumerate(("#22D3EE", "#F472B6")):
+        if len(data) > 1:
+            rates_canvas.create_line(*[p for x, r in enumerate(data)
+                                       for p in (x * w / (len(data) - 1), 66 - 46 * r[i] / top)], fill=color, width=2)
+
 def apply_theme():
     c = THEMES[state["theme"]]
     root.configure(bg=c["bg"])
@@ -503,7 +543,7 @@ def apply_theme():
     for proto, color in zip(PROTOS, PCOL):
         table.tag_configure(proto, foreground=color)
     log_list.configure(bg=c["card"], fg=c["text"])
-    for canvas in (slots, ring, history, donut):
+    for canvas in (slots, ring, history, donut, rates_canvas):
         canvas.configure(bg=c["card"])
 
 def toggle_theme():
@@ -524,6 +564,14 @@ def tick():
         n, capacity = int(v[0]), max(int(v[1]), 1)
         if not state["paused"]:
             update_events(v)
+            text = C.create_string_buffer(512)
+            total = lib.db_alerts(text, 512)
+            if total < state.get("alerts", 0):
+                state["alerts"] = 0
+            if total > state.get("alerts", 0):
+                for line in text.value.decode().split("|")[:4]:
+                    log("ANOMALY: " + line)
+                state["alerts"] = total
         rate = (v[7] + v[8]) / v[4] if v[4] else 0
         shown = (
             (f"{v[4]:,.0f}", "read from the CSV"),
@@ -548,6 +596,7 @@ def tick():
     draw_ring()
     draw_donut()
     draw_slots()
+    draw_rates()
     root.after(100, tick)
 
 theme_button.configure(command=toggle_theme)

@@ -12,3 +12,8 @@ Prérequis : gcc, make, Python 3 avec Tkinter (sous Windows : Python 64 bits et 
     make run     # génère les CSV et ouvre le tableau de bord
     make eval    # évaluation (nécessaire pour le bouton Comparaison)
     make test    # tous les tests
+
+## Détection d'anomalies et tri
+
+- `anomaly_detection.c` : alertes par fenêtre d'une seconde (plus de 100 paquets/s, 100 000 octets/s ou 20 paquets par IP source). Les seuils sont définis dans `replay_init`.
+- `dashboard/packet_sort.c` : Bubble, Insertion et Merge Sort sur une copie de la file.

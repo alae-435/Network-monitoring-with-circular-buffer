@@ -1,6 +1,6 @@
 CC = gcc
 CFLAGS = -std=c11 -O2 -Wall -Wextra
-CORE = replay.c csv_reader.c exports.c file_circulaire/circular_queue.c
+CORE = replay.c csv_reader.c exports.c anomaly_detection.c file_circulaire/circular_queue.c
 ifeq ($(OS),Windows_NT)
 LIB = dashboard/replay.dll
 PY = python
@@ -17,7 +17,7 @@ generate: generate_csv.c
 data: generate
 	./generate
 dashboard: $(LIB)
-$(LIB): dashboard/bridge.c $(CORE)
+$(LIB): dashboard/bridge.c dashboard/packet_sort.c $(CORE)
 	$(CC) $(CFLAGS) -shared -fPIC $^ -o $@ -lm
 run: dashboard data
 	$(PY) dashboard/dashboard.py
@@ -30,4 +30,6 @@ test: data eval_bin
 	$(CC) $(CFLAGS) test_replay.c $(CORE) -o test_replay -lm && ./test_replay
 	$(CC) $(CFLAGS) test_exports.c $(CORE) -o test_exports -lm && ./test_exports
 	./eval_bin packets_5000.csv
+	$(CC) $(CFLAGS) dashboard/test_packet_sort.c dashboard/packet_sort.c file_circulaire/circular_queue.c -o test_sort && ./test_sort
+	$(CC) $(CFLAGS) test_extra.c $(CORE) -o test_extra -lm && ./test_extra
 .PHONY: all data dashboard run eval test

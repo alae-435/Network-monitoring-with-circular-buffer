@@ -44,3 +44,37 @@ API int db_save(void) {
          & export_statistics("statistics.csv", &e.counters, &s)
          & export_queue_snapshot("queue_snapshot.csv", &e.queue);
 }
+/* ---------- tri sur une copie de la file ---------- */
+#include "packet_sort.h"
+static Packet *sorted;
+static size_t sorted_n;
+
+/* out = {temps_ms, comparaisons, déplacements, nombre de paquets} */
+API int db_sort(int algo, int key, int desc, double *out) {
+    SortStats s;
+    free(sorted);
+    sorted = psort_snapshot(&e.queue, &sorted_n);
+    if (!psort_sort(sorted, sorted_n, (SortAlgo)algo, (SortKey)key, desc != 0, &s)) return 0;
+    out[0] = s.time_ms; out[1] = (double)s.comparisons; out[2] = (double)s.moves; out[3] = (double)sorted_n;
+    return 1;
+}
+API int db_sorted(int i, char *buf, int len) {
+    if (i < 0 || (size_t)i >= sorted_n) return 0;
+    const Packet *p = &sorted[i];
+    snprintf(buf, len, "%.6f,%s,%s,%s,%u", p->timestamp, p->src, p->dst,
+             cq_protocol_name(p->protocol), (unsigned)p->size);
+    return 1;
+}
+
+/* alertes actives, séparées par '|' ; retourne le nombre total d'alertes */
+API int db_alerts(char *buf, int len) {
+    static const char *names[] = {"", "Debit eleve (paquets/s)", "Volume eleve (octets/s)", "IP source trop active"};
+    int used = 0;
+    buf[0] = '\0';
+    for (size_t i = 0; i < e.alert_count && used < len; i++) {
+        const AnomalyAlert *a = &e.alerts[i];
+        used += snprintf(buf + used, len - used, "%s%s %s : %.0f (seuil %.0f)", i ? "|" : "",
+                         names[a->type], a->source_ip, a->measured_value, a->threshold);
+    }
+    return (int)e.total_alerts;
+}

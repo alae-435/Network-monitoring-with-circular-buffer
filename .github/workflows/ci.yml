@@ -10,3 +10,16 @@ jobs:
       - name: Queue tests with ASan and UBSan
         run: make sanitize
         working-directory: file_circulaire
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: make mingw-w64-ucrt-x86_64-gcc
+      - name: All tests
+        run: make test
