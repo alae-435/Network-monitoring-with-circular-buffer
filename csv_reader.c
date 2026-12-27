@@ -2,7 +2,16 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#include <math.h>
 #define CSV_LINE_SIZE 256
+static bool valid_ip(const char *s)
+{
+    unsigned a, b, c, d;
+    int end = 0;
+    return sscanf(s, "%3u.%3u.%3u.%3u%n", &a, &b, &c, &d, &end) == 4 &&
+           s[end] == '\0' && a < 256 && b < 256 && c < 256 && d < 256;
+}
+
 bool csv_reader_open(CSVReader *reader, const char *filename)
 {
     if (reader == NULL || filename == NULL)
@@ -47,16 +56,27 @@ CSVReadStatus csv_reader_next(CSVReader *reader, Packet *packet)
 
     reader->line_number++;
 
+    /* ligne trop longue : on la consomme en entier */
+    if (!strchr(line, '\n') && !feof(reader->file)) {
+        int ch;
+        while ((ch = fgetc(reader->file)) != '\n' && ch != EOF) {}
+        return CSV_READ_INVALID;
+    }
+    line[strcspn(line, "\r\n")] = '\0';
+
     double timestamp;
-    char src[CQ_IP_LEN];
-    char dst[CQ_IP_LEN];
-    char protocol[10];
-    unsigned int size;
+    char src[CQ_IP_LEN], dst[CQ_IP_LEN], protocol[10], digits[8];
+    int end = 0;
 
-    int fields = sscanf(line, "%lf,%15[^,],%15[^,],%9[^,],%u",
-                        &timestamp, src, dst, protocol, &size);
+    int fields = sscanf(line, "%lf,%15[0-9.],%15[0-9.],%9[^,],%7[0-9]%n",
+                        &timestamp, src, dst, protocol, digits, &end);
 
-    if (fields != 5 || timestamp < 0)
+    if (fields != 5 || line[end] != '\0' || !isfinite(timestamp) ||
+        timestamp < 0 || !valid_ip(src) || !valid_ip(dst))
+        return CSV_READ_INVALID;
+
+    unsigned long size = strtoul(digits, NULL, 10);
+    if (size == 0 || size > 65535)
         return CSV_READ_INVALID;
 
     Protocol proto;
@@ -76,7 +96,7 @@ CSVReadStatus csv_reader_next(CSVReader *reader, Packet *packet)
     strcpy(packet->src, src);
     strcpy(packet->dst, dst);
     packet->protocol = proto;
-    packet->size = size;
+    packet->size = (uint32_t)size;
 
     return CSV_READ_OK;
 }

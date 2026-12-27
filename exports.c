@@ -93,6 +93,11 @@ bool export_statistics(
     fprintf(file, "Replay,Parse Errors,%llu\n",
             (unsigned long long)counters->parse_errors);
 
+    fprintf(file, "Replay,Rejected,%llu\nReplay,Overwritten,%llu\nReplay,Resized,%llu\n",
+            (unsigned long long)counters->rejected,
+            (unsigned long long)counters->overwritten,
+            (unsigned long long)counters->resized);
+
     fprintf(file, "Queue,Count,%zu\n", stats->count);
 
     fprintf(file, "Queue,Capacity,%zu\n", stats->capacity);
